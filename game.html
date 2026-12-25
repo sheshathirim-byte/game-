@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XOXO - Tic Tac Toe</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, sans-serif; background: #14162b; color: #eef; padding: 16px;
+  }
+  main { width: 100%; max-width: 360px; text-align: center; }
+  h1 { font-size: 2.5rem; letter-spacing: 6px; margin-bottom: 16px; }
+  button { font: inherit; color: inherit; border: 0; border-radius: 10px; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #fff; }
+  .modes, .scores { display: flex; gap: 8px; margin-bottom: 14px; }
+  .modes button { flex: 1; padding: 10px; background: #252849; }
+  .modes button.active { background: #6c63ff; }
+  .scores div { flex: 1; background: #1e2140; border-radius: 10px; padding: 8px; font-size: .85rem; }
+  .scores strong { display: block; font-size: 1.5rem; }
+  #status { min-height: 1.5em; margin-bottom: 14px; font-size: 1.2rem; }
+  #board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .cell {
+    aspect-ratio: 1; background: #252849; font-size: 3.5rem; font-weight: 800;
+    transition: background .2s, transform .1s;
+  }
+  .cell:empty:hover { background: #30345e; }
+  .cell:active { transform: scale(.96); }
+  .x { color: #ff6b81; }
+  .o { color: #4dd4ff; }
+  .cell.win { background: #ffd43b; color: #14162b; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .actions button { flex: 1; padding: 12px; background: #6c63ff; }
+  .actions #reset { background: #252849; }
+</style>
+</head>
+<body>
+<main>
+  <h1>XOXO</h1>
+
+  <div class="modes">
+    <button id="pvp" class="active">2 Players</button>
+    <button id="cpu">Vs Computer</button>
+  </div>
+
+  <div class="scores">
+    <div><span class="x">X</span><strong id="scoreX">0</strong></div>
+    <div>Draws<strong id="scoreD">0</strong></div>
+    <div><span class="o">O</span><strong id="scoreO">0</strong></div>
+  </div>
+
+  <p id="status" aria-live="polite"></p>
+  <div id="board"></div>
+
+  <div class="actions">
+    <button id="next">New Round</button>
+    <button id="reset">Reset Score</button>
+  </div>
+</main>
+
+<script>
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const $ = id => document.getElementById(id);
+
+let board, turn, over, timer, vsCpu = false;
+let score = { X: 0, O: 0, D: 0 };
+
+const cells = Array.from({ length: 9 }, (_, i) => {
+  const b = document.createElement("button");
+  b.onclick = () => {
+    if (vsCpu && turn === "O") return;   // computer's turn
+    play(i);
+  };
+  $("board").appendChild(b);
+  return b;
+});
+
+function newRound() {
+  clearTimeout(timer);
+  board = Array(9).fill("");
+  turn = "X";
+  over = false;
+  cells.forEach((c, i) => {
+    c.textContent = "";
+    c.className = "cell";
+    c.setAttribute("aria-label", "Square " + (i + 1) + ", empty");
+  });
+  showTurn();
+}
+
+function showTurn() {
+  $("status").textContent = vsCpu
+    ? (turn === "X" ? "Your turn (X)" : "Computer is thinking...")
+    : "Player " + turn + "'s turn";
+}
+
+function winningLine() {
+  return LINES.find(([a, b, c]) => board[a] && board[a] === board[b] && board[a] === board[c]);
+}
+
+function play(i) {
+  if (over || board[i]) return;
+  board[i] = turn;
+  cells[i].textContent = turn;
+  cells[i].classList.add(turn.toLowerCase());
+  cells[i].setAttribute("aria-label", "Square " + (i + 1) + ", " + turn);
+
+  const line = winningLine();
+  if (line) {
+    line.forEach(n => cells[n].classList.add("win"));
+    finish(turn, vsCpu ? (turn === "X" ? "You win! 🎉" : "Computer wins!") : "Player " + turn + " wins! 🎉");
+  } else if (board.every(Boolean)) {
+    finish("D", "It's a draw!");
+  } else {
+    turn = turn === "X" ? "O" : "X";
+    showTurn();
+    if (vsCpu && turn === "O") timer = setTimeout(() => play(cpuMove()), 450);
+  }
+}
+
+function finish(result, message) {
+  over = true;
+  score[result]++;
+  showScore();
+  $("status").textContent = message;
+}
+
+function showScore() {
+  for (const k in score) $("score" + k).textContent = score[k];
+}
+
+// Win if possible, else block, else center, corner, side.
+// Beatable on purpose, so the game stays fun.
+function cpuMove() {
+  const free = board.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  const random = list => list[Math.floor(Math.random() * list.length)];
+
+  for (const player of ["O", "X"]) {
+    for (const i of free) {
+      board[i] = player;
+      const wins = winningLine();
+      board[i] = "";
+      if (wins) return i;
+    }
+  }
+  if (!board[4]) return 4;
+  const corners = free.filter(i => [0,2,6,8].includes(i));
+  return random(corners.length ? corners : free);
+}
+
+function setMode(cpu) {
+  vsCpu = cpu;
+  $("cpu").classList.toggle("active", cpu);
+  $("pvp").classList.toggle("active", !cpu);
+  score = { X: 0, O: 0, D: 0 };
+  showScore();
+  newRound();
+}
+
+$("pvp").onclick = () => setMode(false);
+$("cpu").onclick = () => setMode(true);
+$("next").onclick = newRound;
+$("reset").onclick = () => { score = { X: 0, O: 0, D: 0 }; showScore(); newRound(); };
+
+newRound();
+</script>
+</body>
+</html>
